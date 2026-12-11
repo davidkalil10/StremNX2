@@ -41,6 +41,7 @@ public:
     struct Shared;
     void start(int threads);
     void request(const std::string& url);
+    void stop();  // wakes and ends the worker threads (app exit)
     // Hands back a finished result. surf == nullptr with dropped == false means it failed.
     bool pop(std::string& url, SDL_Surface*& surf, bool& dropped);
 
@@ -54,6 +55,7 @@ public:
     void releaseRenderer();  // before opening the player (mpv takes over the GL context)
     bool restoreRenderer();
     void destroy();
+    void stopLoader() { loader.stop(); }  // ends the image loader threads (app exit)
 
     void beginFrame();
     uint64_t frameCount() const { return frame; }

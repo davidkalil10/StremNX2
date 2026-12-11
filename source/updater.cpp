@@ -12,6 +12,7 @@
 #include "json.hpp"
 #include "log.hpp"
 #include "thread.hpp"
+#include "thread.hpp"
 
 namespace {
 
@@ -38,7 +39,7 @@ int progressCb(void* ud, curl_off_t dlTotal, curl_off_t dlNow, curl_off_t, curl_
     auto* d = static_cast<UpdateDownload*>(ud);
     if (dlTotal > 0) d->total = (int64_t)dlTotal;
     d->done = (int64_t)dlNow;
-    return 0;
+    return appExiting() ? 1 : 0;  // the app is quitting: stop so the thread can end
 }
 
 // An .nro has "NRO0" at offset 0x10.

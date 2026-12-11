@@ -136,14 +136,25 @@ void App::dumpSystemFont() {
 }
 
 void App::shutdown() {
+    // Every background thread must be gone before main() returns: hbmenu/kaiHEN run the next NRO in this
+    // same process, and a leftover thread (watchdog, image loaders, curl/torrent workers) running in reused
+    // memory crashes the next launch ("The software was closed because an error occurred").
+    logMsg("shutdown: stopping background threads (%d running)", g_liveThreads.load());
+    g_appExiting = true;
+    if (activeTorrent) activeTorrent->stop();
+    for (auto& t : downloads) t->stop();
+    gfx.stopLoader();
     stack.clear();
+    if (waitForThreads(8000)) logMsg("shutdown: all threads finished");
+    else logMsg("shutdown: %d thread(s) still running after 8 s", g_liveThreads.load());
     toPush.clear();
     gfx.destroy();
     if (win) SDL_DestroyWindow(win);
     IMG_Quit();
     TTF_Quit();
     SDL_Quit();
-    httpCleanup();
+    if (g_liveThreads.load() == 0) httpCleanup();  // curl state is still in use otherwise
+    logMsg("shutdown: done");
     logClose();
 }
 
