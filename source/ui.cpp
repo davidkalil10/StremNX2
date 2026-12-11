@@ -21,6 +21,7 @@ struct ImageLoader::Shared {
     std::condition_variable cv;
     std::deque<std::string> queue;
     std::deque<std::tuple<std::string, SDL_Surface*, bool>> done;
+    bool stop = false;
 };
 
 static const size_t kMaxQueue = 64;
@@ -34,7 +35,8 @@ void ImageLoader::start(int threads) {
                 std::string url;
                 {
                     std::unique_lock<std::mutex> lock(s->m);
-                    s->cv.wait(lock, [&] { return !s->queue.empty(); });
+                    s->cv.wait(lock, [&] { return s->stop || !s->queue.empty(); });
+                    if (s->stop) return;
                     url = s->queue.front();  // LIFO: newest (visible) request first
                     s->queue.pop_front();
                 }
@@ -46,10 +48,22 @@ void ImageLoader::start(int threads) {
                     if (!surf) logMsg("IMG_Load failed (%s): %s", url.c_str(), IMG_GetError());
                 }
                 std::lock_guard<std::mutex> lock(s->m);
+                if (s->stop) {
+                    if (surf) SDL_FreeSurface(surf);
+                    return;
+                }
                 s->done.emplace_back(url, surf, false);
             }
         });
     }
+}
+
+void ImageLoader::stop() {
+    if (!sh) return;
+    std::lock_guard<std::mutex> lock(sh->m);
+    sh->stop = true;
+    sh->queue.clear();
+    sh->cv.notify_all();
 }
 
 void ImageLoader::request(const std::string& url) {

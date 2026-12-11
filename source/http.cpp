@@ -5,10 +5,16 @@
 #include <cctype>
 
 #include "log.hpp"
+#include "thread.hpp"
 
 static size_t writeCb(char* ptr, size_t size, size_t nmemb, void* ud) {
     static_cast<std::string*>(ud)->append(ptr, size * nmemb);
     return size * nmemb;
+}
+
+// Aborts the transfer when the app is quitting, so worker threads can finish before main() returns.
+static int abortOnExit(void*, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    return appExiting() ? 1 : 0;
 }
 
 void httpInit() {
@@ -38,6 +44,8 @@ static bool perform(const std::string& url, const std::string* body, std::string
     curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, writeCb);
     curl_easy_setopt(c, CURLOPT_WRITEDATA, &out);
+    curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, abortOnExit);
     if (body) {
         headers = curl_slist_append(headers, "Content-Type: application/json");
         curl_easy_setopt(c, CURLOPT_HTTPHEADER, headers);
