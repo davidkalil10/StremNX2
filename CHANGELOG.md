@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **QR sign-in**: log in to Stremio by scanning a QR code (or entering the short code at `link.stremio.com`)
+  with a phone that is already signed in (Settings > Account)
+- Cleaner exit: background threads, downloads and the image loader are stopped before leaving, so reopening
+  the app from hbmenu no longer crashes; the previous log is kept as `log.txt.prev`
+- Docked/TV experience: gyro pointer, right stick as D-pad, in-app keyboard, touch timeline scrubbing and
+  screen lock in the player
+- Manual downloads (press `-` on a torrent), saved torrent metadata, >4 GB files on FAT32, faster torrent
+  startup, warm cache and background downloads that yield to browsing
+- Manage addons one by one, home sections editor, every catalog type, artwork shapes, remove from history,
+  resume by stream id/file, player 5.1 downmix, subtitle style override, light rendering for 4K/HDR,
+  dithering option, and network reliability fixes (16 socket sessions, retries, image retry, task fallback)
+
 ## 0.3.2 (2026-11-16)
 
 - Fix: debrid streams (Torrentio + Real-Debrid and other `https://` links) failed with "Playback error: loading

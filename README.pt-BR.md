@@ -45,7 +45,6 @@ Ele não é uma recompilação do app oficial: reimplementa o protocolo de addon
 
 - **Início no estilo Netflix/Prime:** destaque rotativo no topo (fundo, logo, sinopse, botões Play e More Info) e fileiras horizontais
 - **Continue Watching:** retoma de onde você parou, com barra de progresso; sincroniza com o progresso da sua conta Stremio
-- **Recomendações:** "Because you watched…" e "Top Picks for You", com base nos gêneros que você mais assiste
 - Abas **Movies** e **Series** com fileiras por catálogo e por gênero, **Search** com resultados em fileiras e **Account**
 - Detalhes com logo do título, nota do IMDb, elenco, botões Resume/Start Over, temporadas e episódios com miniatura e progresso
 - Lista de streams com selos de qualidade (4K, 1080p, HDR/Dolby Vision), tamanho, seeders e tipo (Torrent, Debrid, Direct)
@@ -60,7 +59,7 @@ Ele não é uma recompilação do app oficial: reimplementa o protocolo de addon
 - Torrents com **DHT** (acha pares sem depender de trackers) e **uTP** (reserva quando o TCP falha)
 - Player: **velocidade**, **proporção/zoom** e **volume até 200%** no menu X; **retoma sozinho depois de suspender** o console
 - **Tela de toque**: tocar seleciona/abre, arrastar navega; no player, tocar nas laterais pula 10 s, na barra vai para o ponto
-- Login na conta Stremio, addons instalados na conta e addons extras por URL
+- Login na conta Stremio (e-mail/senha ou **QR code** por um celular já conectado), addons instalados na conta e addons extras por URL
 
 ## Compilar
 
@@ -212,6 +211,7 @@ O script compila o FFmpeg 7.1 limpo para Switch 2 (`--disable-nvtegra`), gera o 
 
 - **Projeto Original (`StremNX`)**: Criado por **[denpingus](https://github.com/denpingus)** ([denpingus/StremNX](https://github.com/denpingus/StremNX)).
 - **Port para Nintendo Switch 2 (`StremNX2`)**: Adaptado para `ounce-devkit` (`libounce` + `OunceVK`, Cortex-A78C, FFmpeg 7.1 limpo para Switch 2 + pipeline `libmpv` GLES 3.0) por **David Kalil Braga** ([@davidkalil10](https://github.com/davidkalil10)).
+- **Contribuições da comunidade**: controles no dock/giroscópio, downloads e correções de player/rede do [PR do aloumamae](https://github.com/denpingus/StremNX/pull/1); encerramento limpo das threads ao sair do [PR do ioneng](https://github.com/davidkalil10/StremNX2/pull/1); fluxo de login por QR adaptado de [shodowlo/NX-torrent-player](https://github.com/shodowlo/NX-torrent-player).
 
 ## Support
 

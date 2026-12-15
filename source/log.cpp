@@ -9,10 +9,16 @@ static std::mutex g_logMutex;
 static FILE* g_log = nullptr;
 
 void logOpen(const char* path) {
+    if (g_log) return;
+    // Keep the previous run's log: after a crash it shows how far that run got.
+    std::string prev = std::string(path) + ".prev";
+    remove(prev.c_str());
+    rename(path, prev.c_str());
     g_log = fopen(path, "w");
 }
 
 void logClose() {
+    std::lock_guard<std::mutex> lock(g_logMutex);  // other threads may be logging right now
     if (g_log) fclose(g_log);
     g_log = nullptr;
 }
@@ -95,8 +101,10 @@ void watchdogStart() {
     startThread(
         []() {
             bool reported[WatchSlots] = {};
-            for (;;) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+            unsigned tick = 0;
+            while (!appExiting()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+                if (++tick % 4 != 0) continue;
                 uint32_t now = SDL_GetTicks();
                 for (int s = 0; s < WatchSlots; s++) {
                     WatchState& w = g_watch[s];

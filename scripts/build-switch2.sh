@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"
-export DEVKITA64="${DEVKITA64:-$DEVKITPRO/devkitA64}"
+# On Windows/MSYS2 the devkitPro installation is mounted at /opt/devkitpro, while the environment may
+# carry a Windows-style DEVKITA64 path that bash cannot execute. Prefer the MSYS paths when present.
+if [[ -d /opt/devkitpro ]]; then
+  export DEVKITPRO=/opt/devkitpro
+  export DEVKITA64="$DEVKITPRO/devkitA64"
+else
+  export DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"
+  export DEVKITA64="${DEVKITA64:-$DEVKITPRO/devkitA64}"
+  if [[ ! -x "$DEVKITA64/bin/aarch64-none-elf-gcc" && ! -x "$DEVKITA64/bin/aarch64-none-elf-gcc.exe" ]]; then
+    export DEVKITA64="$DEVKITPRO/devkitA64"
+  fi
+fi
 export PATH="$DEVKITPRO/tools/bin:$DEVKITA64/bin:$DEVKITPRO/portlibs/switch2/bin:$DEVKITPRO/portlibs/switch/bin:$PATH"
 export PKG_CONFIG_PATH="$DEVKITPRO/portlibs/switch2/lib/pkgconfig:$DEVKITPRO/portlibs/switch/lib/pkgconfig"
 
@@ -115,8 +125,21 @@ echo "==> Building StremNX2 (stremnx.nro) for Nintendo Switch 2..."
 export PKG_CONFIG_PATH="$FFMPEG_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH"
 make -f Makefile.switch2 SWITCH2_FFMPEG_DIR="$FFMPEG_PREFIX" -j"$JOBS"
 
-python3 "$ROOT_DIR/tools/verify_switch2_package.py" \
-  "$ROOT_DIR/stremnx.nro" \
-  --link-map "$BUILD_DIR/stremnx.map"
+PYTHON="$(command -v python3 || command -v python || true)"
+if [[ -z "$PYTHON" ]]; then
+  for candidate in /c/Python*/python.exe /c/Users/*/AppData/Local/Programs/Python/*/python.exe; do
+    if [[ -x "$candidate" ]]; then
+      PYTHON="$candidate"
+      break
+    fi
+  done
+fi
+if [[ -z "$PYTHON" ]]; then
+  echo "WARNING: python3 not found - skipping the Switch 2 package verification" >&2
+else
+  "$PYTHON" "$ROOT_DIR/tools/verify_switch2_package.py" \
+    "$ROOT_DIR/stremnx.nro" \
+    --link-map "$BUILD_DIR/stremnx.map"
+fi
 
 printf '\nBuilt: %s\n' "$ROOT_DIR/stremnx.nro"

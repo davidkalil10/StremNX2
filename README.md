@@ -22,9 +22,9 @@
 
 - **Streaming-service style home**: rotating hero banner, horizontal rows, *Continue Watching*, *My List* and
   *Recently Watched*
-- **Recommendations** ("Because you watched…", "Top Picks for You") based on the genres you watch
 - **Discover** tab with type / catalog / genre filters, plus Movies, Series and Search tabs
-- **Stremio account**: log in, use the addons installed on your account, sync your watch progress and library
+- **Stremio account**: log in (email/password or **QR code** from a phone already signed in), use the addons
+  installed on your account, sync your watch progress and library
 - **Details page** with title logo, IMDb rating, cast, seasons and episodes with thumbnails and progress
 - **Continue where you left off** with the same stream you picked last time (or pick another one)
 - **Up next**: the next episode starts automatically, picking the best stream for your preferences
@@ -111,6 +111,9 @@ StremNX ships with no torrent or piracy addons.
    ```
    The result is `stremnx.nro` (with `MOD0`/`OUN0` Switch 2 startup header).
 
+   > On Windows/MSYS2, install the host build tools once (`pacman -S --needed gcc patch xz zstd`) and run the
+   > build from the devkitPro MSYS2 shell. The script detects `/opt/devkitpro` automatically.
+
 ### Nintendo Switch 1 (`libnx`)
 
 1. Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with **Switch Development**.
@@ -130,6 +133,7 @@ For quick testing, start the Homebrew Menu's netloader (**Y**) and run `nxlink -
 
 - **Original Project (`StremNX`)**: Created by **[denpingus](https://github.com/denpingus)** ([denpingus/StremNX](https://github.com/denpingus/StremNX)).
 - **Nintendo Switch 2 Port (`StremNX2`)**: Adapted to `ounce-devkit` (`libounce` + `OunceVK`, Cortex-A78C, clean Switch 2 FFmpeg 7.1 + `libmpv` GLES 3.0 pipeline) by **David Kalil Braga** ([@davidkalil10](https://github.com/davidkalil10)).
+- **Community contributions**: docked/gyro controls, downloads and player/network fixes from [aloumamae's PR](https://github.com/denpingus/StremNX/pull/1); clean thread shutdown on exit from [ioneng's PR](https://github.com/davidkalil10/StremNX2/pull/1); QR sign-in flow adapted from [shodowlo/NX-torrent-player](https://github.com/shodowlo/NX-torrent-player).
 
 ## Project layout
 
@@ -143,7 +147,8 @@ For quick testing, start the Homebrew Menu's netloader (**Y**) and run `nxlink -
 | `source/torrent.cpp` | BitTorrent engine: trackers, DHT, PEX, uTP, SD card saving |
 | `source/stremio.*` | Addon protocol and Stremio account API |
 | `source/history.*`, `library.*`, `downloads.*` | Watch history, saved streams, My List, downloads |
-| `source/ui.*`, `input.*` | SDL2 drawing, image loading, controller and touch input |
+| `source/ui.*`, `input.*` | SDL2 drawing, image loading, controller, gyro pointer and touch input |
+| `source/qrlogin.cpp` | QR code Stremio account sign-in screen |
 
 ## License
 

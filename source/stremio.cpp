@@ -34,6 +34,9 @@ std::string normalizeAddonUrl(const std::string& url) {
     std::string u = url;
     while (!u.empty() && (u.back() == ' ' || u.back() == '/')) u.pop_back();
     if (u.compare(0, 10, "stremio://") == 0) u = "https://" + u.substr(10);
+    // The link on an addon's page is often its configure page: the manifest sits next to it.
+    if (endsWith(u, "/configure/manifest.json")) u.resize(u.size() - strlen("/configure/manifest.json"));
+    if (endsWith(u, "/configure")) u.resize(u.size() - strlen("/configure"));
     if (!endsWith(u, "/manifest.json")) u += "/manifest.json";
     return u;
 }
@@ -144,6 +147,7 @@ static MetaItem parseMetaItem(const Json& j) {
     m.imdbRating = j["imdbRating"].str();
     m.releaseInfo = j["releaseInfo"].str(j["year"].str());
     m.genres = genreList(j);
+    m.posterShape = j["posterShape"].str();
     return m;
 }
 
@@ -272,6 +276,96 @@ bool apiLogin(const std::string& email, const std::string& password, std::string
     authKey = r["authKey"].str();
     if (authKey.empty()) {
         err = "login returned no authKey";
+        return false;
+    }
+    return true;
+}
+
+static std::string apiErrorMessage(const Json& j, const std::string& def) {
+    const Json& e = j["error"];
+    if (e.isObject()) return e["message"].str(def);
+    if (e.isString()) return e.str(def);
+    return j["message"].str(def);
+}
+
+// Finds a string value anywhere in a JSON tree (the Stremio API nests results differently between
+// methods, and the link service answers with errors or results at different levels).
+static std::string findJsonString(const Json& j, const std::string& key) {
+    if (j.isObject()) {
+        if (j.has(key)) {
+            std::string v = j[key].str();
+            if (!v.empty()) return v;
+        }
+        for (auto& k : j.keys()) {
+            std::string v = findJsonString(j[k], key);
+            if (!v.empty()) return v;
+        }
+    } else if (j.isArray()) {
+        for (auto& x : j.items()) {
+            std::string v = findJsonString(x, key);
+            if (!v.empty()) return v;
+        }
+    }
+    return "";
+}
+
+bool apiCreateLinkCode(std::string& code, std::string& link, std::string& qrUrl, std::string& err) {
+    std::string body;
+    if (!httpGet("https://link.stremio.com/api/v2/create?type=Create", body, err, 20)) return false;
+    bool ok = false;
+    Json j = Json::parse(body, &ok);
+    if (!ok) {
+        err = "invalid link service response";
+        return false;
+    }
+    const Json& r = j["result"].isObject() ? j["result"] : j;
+    code = r["code"].str();
+    link = r["link"].str();
+    qrUrl = r["qrcode"].str();
+    if (code.empty() || qrUrl.empty()) {
+        err = apiErrorMessage(j, "unexpected answer from the link service");
+        return false;
+    }
+    return true;
+}
+
+bool apiReadLinkCode(const std::string& code, std::string& authKey, std::string& err) {
+    std::string body;
+    std::string url = "https://link.stremio.com/api/v2/read?type=Read&code=" + urlEncode(code);
+    if (!httpGet(url, body, err, 15)) return false;
+    bool ok = false;
+    Json j = Json::parse(body, &ok);
+    if (!ok) {
+        err = "invalid link service response";
+        return false;
+    }
+    authKey = findJsonString(j, "authKey");
+    if (authKey.empty()) {
+        // While the code is waiting (or once it expired) the service answers with an error object.
+        err = apiErrorMessage(j, "invalid or expired code");
+        return false;
+    }
+    return true;
+}
+
+bool apiGetUserEmail(const std::string& authKey, std::string& email, std::string& err) {
+    Json body = Json::object();
+    body.set("type", "GetUser").set("authKey", authKey);
+    std::string resp;
+    if (!httpPostJson(std::string(STREMIO_API) + "/getUser", body.dump(), resp, err)) return false;
+    bool ok = false;
+    Json j = Json::parse(resp, &ok);
+    if (!ok) {
+        err = "invalid API response";
+        return false;
+    }
+    if (j.has("error") && !j["error"].isNull()) {
+        err = apiErrorMessage(j, "API error");
+        return false;
+    }
+    email = findJsonString(j, "email");
+    if (email.empty()) {
+        err = "account returned no e-mail";
         return false;
     }
     return true;

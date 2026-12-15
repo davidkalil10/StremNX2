@@ -10,6 +10,22 @@
 #include <unordered_map>
 #include <unordered_set>
 
+// 8 bits per color for the window and every GL context. SDL's minimum is 3/3/2, so the system could hand
+// out a 16-bit surface: mpv then dithered heavily for 5-6 bit color, which shows as grain in dark scenes.
+inline void requestColorDepth() {
+    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+}
+
+// GL_DITHER is on by default in OpenGL: below 8 bits per color the GPU dithers everything drawn with a
+// fixed per-channel pattern, a still film of red / green specks over dark areas. Off: at worst banding.
+// Call with the context current.
+inline void disableGlDither() {
+    using Cap = void (*)(unsigned);
+    if (auto off = (Cap)SDL_GL_GetProcAddress("glDisable")) off(0x0BD0);  // GL_DITHER
+}
+
 struct Color {
     Uint8 r, g, b, a;
     Color alpha(Uint8 na) const { return Color{r, g, b, na}; }
@@ -41,6 +57,7 @@ public:
     struct Shared;
     void start(int threads);
     void request(const std::string& url);
+    void stop();  // wakes and ends the worker threads (app exit)
     // Hands back a finished result. surf == nullptr with dropped == false means it failed.
     bool pop(std::string& url, SDL_Surface*& surf, bool& dropped);
 
@@ -54,9 +71,11 @@ public:
     void releaseRenderer();  // before opening the player (mpv takes over the GL context)
     bool restoreRenderer();
     void destroy();
+    void stopLoader() { loader.stop(); }  // ends the image loader threads (app exit)
 
     void beginFrame();
     uint64_t frameCount() const { return frame; }
+    bool loadingImages() const { return !pending.empty(); }
     void pumpImages();
     void clear(Color c);
     void present();
@@ -84,6 +103,8 @@ public:
     // "romfs:/..." paths are loaded synchronously from the app's romfs.
     SDL_Texture* image(const std::string& url, Uint8* fade = nullptr);
     void drawTex(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha = 255);
+    // Nearest-neighbour scaling: keeps QR codes and other hard-edged art crisp when resized.
+    void drawTexNearest(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha = 255);
     // Scales to fill the box and crops the overflow (CSS object-fit: cover).
     void drawCover(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha = 255);
     // Scales to fit inside the box keeping the aspect ratio; returns the drawn size.
@@ -110,7 +131,8 @@ private:
 
     std::unordered_map<int, TTF_Font*> fonts;
     std::unordered_map<std::string, Cached> textCache, imageCache;
-    std::unordered_set<std::string> pending, failed;
+    std::unordered_set<std::string> pending;
+    std::unordered_map<std::string, uint32_t> failed;  // url -> when it failed (tried again later)
     ImageLoader loader;
     uint64_t frame = 0;
     SDL_Texture* gradH = nullptr;  // 256x1, alpha 0 -> 255 left to right

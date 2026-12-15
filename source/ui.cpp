@@ -21,6 +21,7 @@ struct ImageLoader::Shared {
     std::condition_variable cv;
     std::deque<std::string> queue;
     std::deque<std::tuple<std::string, SDL_Surface*, bool>> done;
+    bool stop = false;
 };
 
 static const size_t kMaxQueue = 64;
@@ -34,7 +35,8 @@ void ImageLoader::start(int threads) {
                 std::string url;
                 {
                     std::unique_lock<std::mutex> lock(s->m);
-                    s->cv.wait(lock, [&] { return !s->queue.empty(); });
+                    s->cv.wait(lock, [&] { return s->stop || !s->queue.empty(); });
+                    if (s->stop) return;
                     url = s->queue.front();  // LIFO: newest (visible) request first
                     s->queue.pop_front();
                 }
@@ -46,10 +48,22 @@ void ImageLoader::start(int threads) {
                     if (!surf) logMsg("IMG_Load failed (%s): %s", url.c_str(), IMG_GetError());
                 }
                 std::lock_guard<std::mutex> lock(s->m);
+                if (s->stop) {
+                    if (surf) SDL_FreeSurface(surf);
+                    return;
+                }
                 s->done.emplace_back(url, surf, false);
             }
         });
     }
+}
+
+void ImageLoader::stop() {
+    if (!sh) return;
+    std::lock_guard<std::mutex> lock(sh->m);
+    sh->stop = true;
+    sh->queue.clear();
+    sh->cv.notify_all();
 }
 
 void ImageLoader::request(const std::string& url) {
@@ -115,6 +129,7 @@ void Gfx::makeGradients() {
 
 bool Gfx::restoreRenderer() {
     SDL_GL_ResetAttributes();
+    requestColorDepth();
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengles2");
     r = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!r) {
@@ -123,6 +138,12 @@ bool Gfx::restoreRenderer() {
     }
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+    disableGlDither();  // the renderer's GL context is current now
+    int rb = 0, gb = 0, bb = 0;
+    SDL_GL_GetAttribute(SDL_GL_RED_SIZE, &rb);
+    SDL_GL_GetAttribute(SDL_GL_GREEN_SIZE, &gb);
+    SDL_GL_GetAttribute(SDL_GL_BLUE_SIZE, &bb);
+    logMsg("ui: framebuffer %d/%d/%d bits", rb, gb, bb);
     makeGradients();
     return true;
 }
@@ -177,7 +198,7 @@ void Gfx::pumpImages() {
         pending.erase(url);
         if (dropped) continue;
         if (!surf) {
-            failed.insert(url);
+            failed[url] = SDL_GetTicks();
             continue;
         }
         SDL_Texture* t = r ? SDL_CreateTextureFromSurface(r, surf) : nullptr;
@@ -423,12 +444,18 @@ SDL_Texture* Gfx::image(const std::string& url, Uint8* fade) {
         if (fade) *fade = (Uint8)std::min<uint64_t>(255, (frame - it->second.born) * 255 / kFadeFrames);
         return it->second.tex;
     }
+    // A failed image is tried again after a while: most failures are a busy network (a torrent
+    // downloading), and a poster that failed once must not stay blank for good.
+    auto f = failed.find(url);
+    if (f != failed.end()) {
+        if (SDL_GetTicks() - f->second < 10000) return nullptr;
+        failed.erase(f);
+    }
     if (url.compare(0, 6, "romfs:") == 0) {
-        if (failed.count(url)) return nullptr;
         SDL_Surface* s = IMG_Load(url.c_str());
         SDL_Texture* t = s ? SDL_CreateTextureFromSurface(r, s) : nullptr;
         if (!t) {
-            failed.insert(url);
+            failed[url] = SDL_GetTicks();
             if (s) SDL_FreeSurface(s);
             return nullptr;
         }
@@ -437,7 +464,7 @@ SDL_Texture* Gfx::image(const std::string& url, Uint8* fade) {
         if (fade) *fade = 255;
         return t;
     }
-    if (!pending.count(url) && !failed.count(url)) {
+    if (!pending.count(url)) {
         pending.insert(url);
         loader.request(url);
     }
@@ -448,6 +475,14 @@ void Gfx::drawTex(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha) {
     SDL_Rect dst{x, y, w, h};
     SDL_SetTextureAlphaMod(t, alpha);
     SDL_RenderCopy(r, t, nullptr, &dst);
+}
+
+void Gfx::drawTexNearest(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha) {
+    SDL_Rect dst{x, y, w, h};
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+    SDL_SetTextureAlphaMod(t, alpha);
+    SDL_RenderCopy(r, t, nullptr, &dst);
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
 }
 
 void Gfx::drawCover(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha) {

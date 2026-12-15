@@ -27,7 +27,6 @@ void Config::load() {
         return;
     }
     authKey = j["authKey"].str();
-    saveDownloads = j["saveDownloads"].boolean();
     uploadMode = (int)j["uploadMode"].num(1);
     if (j.has("subLang")) subLang = j["subLang"].str();
     subAddons = j["subAddons"].boolean(true);
@@ -37,30 +36,49 @@ void Config::load() {
     subColor = (int)j["subColor"].num(0);
     subDelayMs = (int)j["subDelayMs"].num(0);
     subStepMs = (int)j["subStepMs"].num(100);
+    volume = (int)j["volume"].num(100);
+    dither = j["dither"].boolean(false);
     prefQuality = j["prefQuality"].str("auto");
     lastQuality = j["lastQuality"].str();
     preferSource = (int)j["preferSource"].num(0);
     autoplayNext = j["autoplayNext"].boolean(true);
     resumeSavedStream = j["resumeSavedStream"].boolean(true);
     checkUpdates = j["checkUpdates"].boolean(true);
+    autoDownload = j["autoDownload"].boolean(false);
     email = j["email"].str();
     server = j["server"].str();
     addons.clear();
     for (auto& a : j["addons"].items())
-        if (!a.str().empty()) addons.push_back(a.str());
+        if (!a.str().empty()) addons.push_back(normalizeAddonUrl(a.str()));  // fixes ones saved before
+    disabledAddons.clear();
+    for (auto& a : j["disabledAddons"].items())
+        if (!a.str().empty()) disabledAddons.push_back(a.str());
+    homeOrder.clear();
+    for (auto& a : j["homeOrder"].items()) homeOrder.push_back(a.str());
+    homeHidden.clear();
+    for (auto& a : j["homeHidden"].items()) homeHidden.push_back(a.str());
 }
 
 void Config::save() const {
     Json j = Json::object();
-    j.set("authKey", authKey).set("email", email).set("server", server).set("saveDownloads", saveDownloads);
+    j.set("authKey", authKey).set("email", email).set("server", server).set("autoDownload", autoDownload);
     j.set("uploadMode", uploadMode);
     j.set("subLang", subLang).set("subAddons", subAddons).set("subSize", subSize).set("subPos", subPos);
     j.set("subStyle", subStyle).set("subColor", subColor).set("subDelayMs", subDelayMs).set("subStepMs", subStepMs);
     j.set("prefQuality", prefQuality).set("lastQuality", lastQuality).set("preferSource", preferSource);
     j.set("autoplayNext", autoplayNext).set("resumeSavedStream", resumeSavedStream).set("checkUpdates", checkUpdates);
+    j.set("volume", volume);
+    j.set("dither", dither);
     Json arr = Json::array();
     for (auto& a : addons) arr.push(a);
     j.set("addons", arr);
+    Json disabled = Json::array();
+    for (auto& a : disabledAddons) disabled.push(a);
+    j.set("disabledAddons", disabled);
+    Json order = Json::array(), off = Json::array();
+    for (auto& k : homeOrder) order.push(k);
+    for (auto& k : homeHidden) off.push(k);
+    j.set("homeOrder", order).set("homeHidden", off);
     std::string text = j.dump();
     if (!writeFile(kConfigPath, text.data(), text.size())) logMsg("failed to save config");
 }
@@ -100,6 +118,7 @@ bool App::init() {
         return false;
     }
     logMsg("init: SDL ok");
+    requestColorDepth();
     win = SDL_CreateWindow("StremNX", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, SCREEN_W, SCREEN_H,
                            SDL_WINDOW_OPENGL);
     if (!win) {
@@ -136,14 +155,38 @@ void App::dumpSystemFont() {
 }
 
 void App::shutdown() {
+    // Every background thread must be gone before main() returns: hbmenu/kaiHEN run the next NRO in this
+    // same process, and a leftover thread (watchdog, image loaders, curl/torrent workers) running in reused
+    // memory crashes the next launch ("The software was closed because an error occurred").
+    logMsg("shutdown: stopping background threads (%d running)", g_liveThreads.load());
+    g_appExiting = true;
+
+    // Torrents first: their engines finish writing and close the SD card files, so a download resumes
+    // where it stopped.
+    std::vector<std::shared_ptr<Torrent>> torrents = downloads;
+    if (activeTorrent) torrents.push_back(activeTorrent);
+    if (warm) torrents.push_back(warm);
+    for (auto& t : torrents) t->stop();
+    uint32_t stopDeadline = SDL_GetTicks() + 3000;
+    for (auto& t : torrents) {
+        int remaining = (int)(stopDeadline - SDL_GetTicks());
+        if (remaining <= 0) break;
+        t->waitStopped(remaining);
+    }
+
+    gfx.stopLoader();  // wakes and ends the image loader workers
     stack.clear();
+    if (waitForThreads(8000)) logMsg("shutdown: all threads finished");
+    else logMsg("shutdown: %d thread(s) still running after 8 s", g_liveThreads.load());
     toPush.clear();
     gfx.destroy();
     if (win) SDL_DestroyWindow(win);
     IMG_Quit();
     TTF_Quit();
     SDL_Quit();
-    httpCleanup();
+    // curl and the sockets are left alone: the process exit releases them. Tearing them down while a
+    // stuck thread is still inside a request is what crashed the app on exit before.
+    logMsg("shutdown: done");
     logClose();
 }
 
@@ -177,6 +220,22 @@ void App::requestPlay(const std::string& url, const PlayContext& ctx, bool resum
 void App::keepDownloading(const std::shared_ptr<Torrent>& t) {
     if (std::find(downloads.begin(), downloads.end(), t) == downloads.end()) downloads.push_back(t);
     logMsg("downloads: %s keeps downloading in the background", t->infoHash().c_str());
+}
+
+void App::keepWarm(const std::shared_ptr<Torrent>& t) {
+    if (warm && warm != t) warm->stop();
+    warm = t && !t->stopped() ? t : nullptr;
+    if (!warm) return;
+    warm->yieldNetwork(true);
+    warmUntil = SDL_GetTicks() + 5 * 60 * 1000;
+}
+
+std::shared_ptr<Torrent> App::takeWarm(const std::string& infoHash, int fileIdx) {
+    if (!warm || warm->infoHash() != infoHash || warm->fileIndex() != fileIdx) return nullptr;
+    std::shared_ptr<Torrent> t = std::move(warm);
+    warm.reset();
+    t->yieldNetwork(false);
+    return t;
 }
 
 std::shared_ptr<Torrent> App::findDownload(const std::string& infoHash, int fileIdx) {
@@ -267,6 +326,17 @@ bool App::tapped(int& id, int& a, int& b) {
     return false;
 }
 
+// The network can be briefly unavailable or busy (Wi-Fi reconnecting after sleep, the console just
+// started): one failed request must not leave the app without the account's addons.
+template <class F>
+static bool withRetries(F attempt) {
+    for (int i = 0;; i++) {
+        if (attempt()) return true;
+        if (i == 2) return false;
+        svcSleepThread((i + 1) * 2000000000ULL);  // 2 s, then 4 s
+    }
+}
+
 void App::reloadAddons() {
     Config c = cfg;
     addonsTask.start([c]() {
@@ -274,9 +344,10 @@ void App::reloadAddons() {
         std::vector<AddonEntry> entries;
         if (!c.authKey.empty()) {
             std::string err;
-            if (!apiAddonCollection(c.authKey, entries, err)) res.errors.push_back("Account: " + err);
+            if (!withRetries([&] { return apiAddonCollection(c.authKey, entries, err); }))
+                res.errors.push_back("Account: " + err);
             std::string libErr;
-            if (apiDatastoreGet(c.authKey, res.accountItems, libErr)) {
+            if (withRetries([&] { return apiDatastoreGet(c.authKey, res.accountItems, libErr); })) {
                 res.accountOk = true;
                 res.library = progressFromLibrary(res.accountItems);
                 res.libraryItems = libraryFromItems(res.accountItems);
@@ -294,16 +365,31 @@ void App::reloadAddons() {
         for (auto& e : entries) {
             std::string url = normalizeAddonUrl(e.url);
             if (!seen.insert(url).second) continue;
+            if (std::find(c.disabledAddons.begin(), c.disabledAddons.end(), url) != c.disabledAddons.end()) continue;
             Addon a;
             std::string err;
-            if (addonFromManifest(url, e.manifest, a) || fetchManifest(url, a, err)) {
+            if (addonFromManifest(url, e.manifest, a) || withRetries([&] { return fetchManifest(url, a, err); })) {
                 logMsg("addon: %s (%s)", a.name.c_str(), url.c_str());
                 res.addons.push_back(a);
             } else {
                 res.errors.push_back(url + ": " + err);
+                res.failed[url] = err;
             }
         }
         return res;
+    });
+}
+
+void App::fetchAccountEmail() {
+    if (cfg.authKey.empty() || emailTask.active()) return;
+    std::string key = cfg.authKey;
+    emailTask.start([key]() {
+        std::string email, err;
+        if (!apiGetUserEmail(key, email, err)) {
+            logMsg("account: could not fetch e-mail: %s", err.c_str());
+            return std::string();
+        }
+        return email;
     });
 }
 
@@ -463,6 +549,13 @@ void App::drawFooter(const std::string& hints) {
     }
 }
 
+void App::drawPointer() {
+    int x = 0, y = 0;
+    if (!in.pointer(x, y)) return;
+    gfx.circle((float)x, (float)y, 12, col::black.alpha(150));
+    gfx.circle((float)x, (float)y, 8, col::white);
+}
+
 void App::drawSpinner(int cx, int cy, int radius) {
     const int dots = 10;
     float base = (float)(SDL_GetTicks() % 1000) / 1000.0f * dots;
@@ -502,6 +595,7 @@ void App::run() {
         if (addonsTask.ready()) {
             AddonsResult res = addonsTask.take();
             addons = std::move(res.addons);
+            addonErrors = std::move(res.failed);
             addonsVersion++;
             if (!res.library.empty()) {
                 history.mergeAccount(res.library);
@@ -514,6 +608,14 @@ void App::run() {
                 libraryVersion++;
             }
             if (!res.errors.empty()) toast(std::to_string(res.errors.size()) + " addon(s) failed: " + res.errors[0]);
+        }
+
+        if (emailTask.ready()) {
+            std::string email = emailTask.take();
+            if (!email.empty() && email != cfg.email) {
+                cfg.email = email;
+                cfg.save();
+            }
         }
 
         watchBeat(WatchMain, "main: updates");
@@ -530,6 +632,15 @@ void App::run() {
             showUpdatePopup();  // installed (restart?) or failed (try again?)
         }
 
+        // Background downloads step aside while the app fetches anything for the viewer (catalogs,
+        // details, episodes, artwork): browsing comes first. The torrent being watched never does.
+        bool browsing = httpForegroundBusy() || gfx.loadingImages();
+        for (auto& t : downloads) {
+            t->yieldNetwork(t != activeTorrent && browsing);
+            t->setWatched(t == activeTorrent);
+        }
+
+        if (warm && SDL_GetTicks() > warmUntil) keepWarm(nullptr);  // not reopened: free it
         // Finished or failed background downloads release their peers and memory.
         watchBeat(WatchMain, "main: downloads check");
         if (SDL_GetTicks() - lastDownloadCheck > 1000) {
@@ -559,8 +670,8 @@ void App::run() {
             PlayContext ctx = playCtx;
             playUrl.clear();
             double startAt = 0;
-            const HistoryEntry* h = history.findVideo(ctx.videoId);
-            if (playResume && h && h->position > 30 && !h->finished()) startAt = h->position;
+            const HistoryEntry* h = history.resumePoint(ctx);
+            if (playResume && h) startAt = h->position;
             logMsg("playing: %s (start %.0fs)", url.c_str(), startAt);
 
             watchBeat(WatchMain, "main: starting player");
@@ -605,6 +716,7 @@ void App::run() {
             gfx.roundRect(x, SCREEN_H - 120, w, 50, 25, col::cardSel.alpha(245));
             gfx.text(toastMsg, SCREEN_W / 2, SCREEN_H - 107, 21, col::text, SCREEN_W - 160, AlignCenter);
         }
+        drawPointer();
         watchBeat(WatchMain, "main: present");
         gfx.present();
         if (gfx.frameCount() == 1) logMsg("run: first frame drawn");
