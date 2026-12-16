@@ -73,6 +73,12 @@ std::vector<Stream> fetchStreams(const Addon& a, const std::string& type, const 
 std::string streamPlayUrl(const Stream& s, const std::string& server);
 
 bool apiLogin(const std::string& email, const std::string& password, std::string& authKey, std::string& err);
+// QR sign-in through Stremio's link service (the same flow its TV apps use): ask for a short code and a
+// QR image URL, then poll until a phone signed in to Stremio approves it and returns the authKey.
+bool apiCreateLinkCode(std::string& code, std::string& link, std::string& qrUrl, std::string& err);
+bool apiReadLinkCode(const std::string& code, std::string& authKey, std::string& err);
+// The account's e-mail (QR sign-in never types it): empty on failure.
+bool apiGetUserEmail(const std::string& authKey, std::string& email, std::string& err);
 bool apiAddonCollection(const std::string& authKey, std::vector<AddonEntry>& out, std::string& err);
 
 // Account library (Stremio "libraryItem" collection): raw items, progress, and updates.

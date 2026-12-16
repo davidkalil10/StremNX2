@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **QR sign-in**: in **Settings > Log in with a QR code**, scan the QR code (or open `link.stremio.com` and
+  enter the short code) with a phone already signed in to Stremio. The app polls the link service, renews the
+  code automatically, saves the returned `authKey`, reloads addons/library and fetches the account e-mail in
+  the background.
+
 ## 0.3.2 (2026-11-16)
 
 - Fix: debrid streams (Torrentio + Real-Debrid and other `https://` links) failed with "Playback error: loading

@@ -60,7 +60,7 @@ Ele não é uma recompilação do app oficial: reimplementa o protocolo de addon
 - Torrents com **DHT** (acha pares sem depender de trackers) e **uTP** (reserva quando o TCP falha)
 - Player: **velocidade**, **proporção/zoom** e **volume até 200%** no menu X; **retoma sozinho depois de suspender** o console
 - **Tela de toque**: tocar seleciona/abre, arrastar navega; no player, tocar nas laterais pula 10 s, na barra vai para o ponto
-- Login na conta Stremio, addons instalados na conta e addons extras por URL
+- Login na conta Stremio (inclusive por **QR code** usando um celular já conectado), addons instalados na conta e addons extras por URL
 
 ## Compilar
 
@@ -212,6 +212,7 @@ O script compila o FFmpeg 7.1 limpo para Switch 2 (`--disable-nvtegra`), gera o 
 
 - **Projeto Original (`StremNX`)**: Criado por **[denpingus](https://github.com/denpingus)** ([denpingus/StremNX](https://github.com/denpingus/StremNX)).
 - **Port para Nintendo Switch 2 (`StremNX2`)**: Adaptado para `ounce-devkit` (`libounce` + `OunceVK`, Cortex-A78C, FFmpeg 7.1 limpo para Switch 2 + pipeline `libmpv` GLES 3.0) por **David Kalil Braga** ([@davidkalil10](https://github.com/davidkalil10)).
+- **Login por QR code**: adaptado de [shodowlo/NX-torrent-player](https://github.com/shodowlo/NX-torrent-player), usando o serviço de link do Stremio (o mesmo fluxo dos apps de TV do Stremio).
 
 ## Support
 

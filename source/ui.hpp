@@ -84,6 +84,8 @@ public:
     // "romfs:/..." paths are loaded synchronously from the app's romfs.
     SDL_Texture* image(const std::string& url, Uint8* fade = nullptr);
     void drawTex(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha = 255);
+    // Nearest-neighbour scaling: keeps QR codes and other hard-edged art crisp when resized.
+    void drawTexNearest(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha = 255);
     // Scales to fill the box and crops the overflow (CSS object-fit: cover).
     void drawCover(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha = 255);
     // Scales to fit inside the box keeping the aspect ratio; returns the drawn size.

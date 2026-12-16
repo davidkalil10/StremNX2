@@ -307,6 +307,19 @@ void App::reloadAddons() {
     });
 }
 
+void App::fetchAccountEmail() {
+    if (cfg.authKey.empty() || emailTask.active()) return;
+    std::string key = cfg.authKey;
+    emailTask.start([key]() {
+        std::string email, err;
+        if (!apiGetUserEmail(key, email, err)) {
+            logMsg("account: could not fetch e-mail: %s", err.c_str());
+            return std::string();
+        }
+        return email;
+    });
+}
+
 // ---------------------------------------------------------------- updates
 
 void App::checkForUpdates(bool manual) {
@@ -514,6 +527,14 @@ void App::run() {
                 libraryVersion++;
             }
             if (!res.errors.empty()) toast(std::to_string(res.errors.size()) + " addon(s) failed: " + res.errors[0]);
+        }
+
+        if (emailTask.ready()) {
+            std::string email = emailTask.take();
+            if (!email.empty() && email != cfg.email) {
+                cfg.email = email;
+                cfg.save();
+            }
         }
 
         watchBeat(WatchMain, "main: updates");
