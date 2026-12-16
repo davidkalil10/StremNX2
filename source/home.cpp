@@ -908,7 +908,7 @@ public:
     // ------------------------------------------------ settings
 
     enum SettingId {
-        S_ACCOUNT, S_SAVE_SD, S_UPLOAD, S_SERVER,
+        S_ACCOUNT, S_ACCOUNT_QR, S_SAVE_SD, S_UPLOAD, S_SERVER,
         S_PREF_QUALITY, S_PREF_SOURCE, S_AUTOPLAY, S_RESUME_STREAM,
         S_SUB_LANG, S_SUB_ADDONS, S_SUB_SIZE, S_SUB_POS, S_SUB_STYLE, S_SUB_COLOR, S_SUB_DELAY, S_SUB_STEP,
         S_ADD_ADDON, S_REMOVE_ADDONS, S_RELOAD, S_CLEAR_HISTORY,
@@ -949,7 +949,7 @@ public:
         static const char* positions[] = {"Bottom", "Slightly higher", "Higher", "Much higher"};
         int posIdx = std::max(0, std::min(3, (100 - c.subPos) / 5));
         std::string updValue, updLabel = updateRowLabel(app, updValue);
-        return {
+        std::vector<SettingRow> rows = {
             {S_ACCOUNT, Action, c.authKey.empty() ? "Log in with a Stremio account" : "Log out", c.email, "Account"},
             {S_SAVE_SD, Toggle, "Save torrents to SD card", "", "Torrents", c.saveDownloads},
             {S_UPLOAD, Choice, "Torrent uploading",
@@ -977,6 +977,10 @@ public:
             {S_UPDATE, Action, updLabel, updValue, "Updates"},
             {S_CHECK_UPDATES, Toggle, "Check for updates at startup", "", "", c.checkUpdates},
         };
+        if (c.authKey.empty())
+            rows.insert(rows.begin() + 1,
+                        {S_ACCOUNT_QR, Action, "Log in with a QR code", "Scan with phone", ""});
+        return rows;
     }
 
     // Left/right (dir = -1/+1) or A (dir = +1, wrapping) on a choice row.
@@ -1078,6 +1082,9 @@ public:
                     });
                     app.toast("Logging in...");
                 }
+                break;
+            case S_ACCOUNT_QR:
+                app.push(makeQrLoginScreen());
                 break;
             case S_SAVE_SD:
                 c.saveDownloads = !c.saveDownloads;

@@ -24,7 +24,8 @@
   *Recently Watched*
 - **Recommendations** ("Because you watched…", "Top Picks for You") based on the genres you watch
 - **Discover** tab with type / catalog / genre filters, plus Movies, Series and Search tabs
-- **Stremio account**: log in, use the addons installed on your account, sync your watch progress and library
+- **Stremio account**: log in, use the addons installed on your account, sync your watch progress and library.
+  You can also sign in by scanning a **QR code** with a phone that is already signed in to Stremio
 - **Details page** with title logo, IMDb rating, cast, seasons and episodes with thumbnails and progress
 - **Continue where you left off** with the same stream you picked last time (or pick another one)
 - **Up next**: the next episode starts automatically, picking the best stream for your preferences
@@ -130,6 +131,7 @@ For quick testing, start the Homebrew Menu's netloader (**Y**) and run `nxlink -
 
 - **Original Project (`StremNX`)**: Created by **[denpingus](https://github.com/denpingus)** ([denpingus/StremNX](https://github.com/denpingus/StremNX)).
 - **Nintendo Switch 2 Port (`StremNX2`)**: Adapted to `ounce-devkit` (`libounce` + `OunceVK`, Cortex-A78C, clean Switch 2 FFmpeg 7.1 + `libmpv` GLES 3.0 pipeline) by **David Kalil Braga** ([@davidkalil10](https://github.com/davidkalil10)).
+- **QR sign-in flow**: adapted from [shodowlo/NX-torrent-player](https://github.com/shodowlo/NX-torrent-player), using Stremio's link service (the same flow as Stremio's TV apps).
 
 ## Project layout
 

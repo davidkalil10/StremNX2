@@ -450,6 +450,14 @@ void Gfx::drawTex(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha) {
     SDL_RenderCopy(r, t, nullptr, &dst);
 }
 
+void Gfx::drawTexNearest(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha) {
+    SDL_Rect dst{x, y, w, h};
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+    SDL_SetTextureAlphaMod(t, alpha);
+    SDL_RenderCopy(r, t, nullptr, &dst);
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+}
+
 void Gfx::drawCover(SDL_Texture* t, int x, int y, int w, int h, Uint8 alpha) {
     int tw = 0, th = 0;
     SDL_QueryTexture(t, nullptr, nullptr, &tw, &th);

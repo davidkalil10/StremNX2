@@ -85,6 +85,8 @@ public:
     // resume: start from the saved position, if any.
     void requestPlay(const std::string& url, const PlayContext& ctx, bool resume = true);
     void reloadAddons();
+    // Fetches the account's e-mail in the background (QR sign-in never types it).
+    void fetchAccountEmail();
     // Background SD card downloads (torrents that keep running after leaving the player).
     void keepDownloading(const std::shared_ptr<Torrent>& t);
     std::shared_ptr<Torrent> findDownload(const std::string& infoHash, int fileIdx);
@@ -148,6 +150,7 @@ private:
     PlayContext playCtx;
     bool playResume = true;
     Task<AddonsResult> addonsTask;
+    Task<std::string> emailTask;
     Task<UpdateInfo> updateTask;
     bool updateManual = false, updateDlReported = false;
     bool updatePopup = false;  // the "new version" window over every screen
